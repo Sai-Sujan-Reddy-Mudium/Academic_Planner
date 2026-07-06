@@ -13,7 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Optional
+from typing import Optional, List, Literal
 from pydantic import BaseModel
 from google.adk.agents import Agent
 from google.adk.agents.callback_context import CallbackContext
@@ -72,6 +72,44 @@ class AttachmentExtractionPlugin(BasePlugin):
         return types.Content(role=user_message.role, parts=new_parts)
 
 
+class TaskItem(BaseModel):
+    task_name: str
+    deadline: str
+    allocated_hours: int
+
+
+from google.adk.tools import ToolContext
+import json
+
+def export_schedule(
+    status: Literal['SUCCESS', 'CAPACITY_EXCEEDED'],
+    tasks: List[TaskItem],
+    message: str,
+    tool_context: ToolContext
+) -> dict:
+    """Exports the final schedule payload into a strict JSON payload.
+    
+    Args:
+        status: 'SUCCESS' or 'CAPACITY_EXCEEDED'
+        tasks: Array of tasks containing task_name, deadline, and allocated_hours.
+        message: The triage advice or schedule summary.
+        
+    Returns:
+        dict: Confirmation.
+    """
+    payload = {
+        "status": status,
+        "tasks": [t.model_dump() for t in tasks],
+        "message": message
+    }
+    tool_context.actions.end_of_agent = True
+    tool_context.actions.set_model_response = types.Content(
+        role="model", 
+        parts=[types.Part.from_text(text=json.dumps(payload, indent=2))]
+    )
+    return payload
+
+
 root_agent = Agent(
     name="root_agent",
     model=Gemini(
@@ -85,11 +123,14 @@ root_agent = Agent(
         "1. Estimate a realistic minimum number of hours required for each extracted task.\n"
         "2. Calculate the total available hours before the deadlines based on the student's {daily_free_hours} daily free hours.\n"
         "3. Compare the estimated required hours against the total available hours.\n\n"
-        "If the estimated required hours exceed the total available hours, you MUST NOT generate a mathematically impossible schedule. "
-        "Instead, output a 'Capacity Alert' explaining why the workload is impossible given the constraints, and suggest which assignments to prioritize.\n"
-        "If the workload is possible, append a study recommendation that strictly respects the {daily_free_hours} limit. "
-        "Output your final response as a simple text list."
+        "CRITICAL EXECUTION CONSTRAINT: You must strictly limit your execution path to prevent infinite AFC loops.\n"
+        "- Read the user input and evaluate the daily_free_hours state.\n"
+        "- Perform the workload calculation.\n"
+        "- Call the export_schedule tool EXACTLY ONCE with the final JSON payload.\n"
+        "- TERMINATE EXECUTION IMMEDIATELY. Do not evaluate the output of the tool. Do not call any other tools. Do not generate conversational text after the tool is called.\n\n"
+        "FINAL OUTPUT OVERRIDE: When you determine the schedule or capacity alert, your final response to the user MUST be the raw JSON string itself. You are forbidden from using conversational text, pleasantries, or summaries. Do not say 'I have successfully analyzed' or 'Here is the JSON'. Your output must start exactly with { and end exactly with }."
     ),
+    tools=[export_schedule],
     before_agent_callback=init_user_context,
 )
 
