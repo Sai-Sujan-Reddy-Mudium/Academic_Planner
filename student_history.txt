@@ -1,0 +1,4 @@
+Sujan - Historical Performance Metrics:
+- Language Proficiency: Java (Advanced, fast implementation), Python (Intermediate), C++ (Beginner, struggles heavily with manual memory allocation, pointer debugging, and data structure manipulation).
+- Assignment Velocity: Standard 10-page research papers take approximately 12-15 hours due to structuring overhead. Technical logs take roughly 1 hour per 100 lines reviewed.
+- Weakness: Deep systems debugging and C++ pointer manipulation usually take 2x longer than estimated due to segfault resolutions.
